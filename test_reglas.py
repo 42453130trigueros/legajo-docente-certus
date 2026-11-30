@@ -47,7 +47,7 @@ def intentar_ingresar(correo, rol="gestor"):
     return ingresar(correo)
 
 
-def registrar_docente(nombre="Ana Ruiz", correo="ana@certus.edu.pe", carrera="Sistemas", telefono="", ingreso=""):
+def registrar_docente(nombre="Ana Ruiz", correo="ana@certus.edu.pe", carrera="Sistemas", telefono="987 654 321", ingreso="2019-03-01"):
     """Llena el formulario 'Registrar docente' (como gestor). Devuelve True si el docente se guardó."""
     datos = {"nombre": nombre, "correo": correo, "carrera": carrera, "telefono": telefono, "ingreso": ingreso}
     respuesta = cliente_con_rol("gestor").post("/docentes/nuevo", data=datos)
@@ -56,7 +56,7 @@ def registrar_docente(nombre="Ana Ruiz", correo="ana@certus.edu.pe", carrera="Si
 
 def corregir_docente(id, nombre="Ana Ruiz", correo="ana@certus.edu.pe", carrera="Sistemas"):
     """Llena el formulario 'Editar docente' (como gestor). Devuelve True si los cambios se guardaron."""
-    datos = {"nombre": nombre, "correo": correo, "carrera": carrera, "telefono": "", "ingreso": ""}
+    datos = {"nombre": nombre, "correo": correo, "carrera": carrera, "telefono": "987 654 321", "ingreso": "2019-03-01"}
     respuesta = cliente_con_rol("gestor").post(f"/docentes/{id}/editar", data=datos)
     return respuesta.status_code == 302
 
@@ -76,6 +76,55 @@ def ids_guardados():
 def buscar(texto):
     """Escribe en el buscador y devuelve lo que aparece en pantalla."""
     return cliente_con_rol("gestor").get("/docentes?buscar=" + texto).get_data(as_text=True)
+
+def agregar_supervision(docente_id, fecha="2025-05-12", supervisor="Dir. Académica", comentario="Buen manejo del aula; reforzar uso de casos."):
+    """Llena el formulario 'Agregar supervisión' de la ficha (como gestor). Devuelve True si la supervisión se guardó."""
+    datos = {"fecha": fecha, "supervisor": supervisor, "comentario": comentario}
+    respuesta = cliente_con_rol("gestor").post(f"/docentes/{docente_id}/supervisiones", data=datos)
+    assert respuesta.status_code != 404, "la pantalla de supervisiones no existe"
+    return respuesta.status_code == 302
+ 
+ 
+def agregar_encuesta(docente_id, periodo="2025-II", puntaje="4.6"):
+    """Llena el formulario 'Agregar encuesta' de la ficha (como gestor). Devuelve True si la encuesta se guardó."""
+    datos = {"periodo": periodo, "puntaje": str(puntaje)}
+    respuesta = cliente_con_rol("gestor").post(f"/docentes/{docente_id}/encuestas", data=datos)
+    assert respuesta.status_code != 404, "la pantalla de encuestas no existe"
+    return respuesta.status_code == 302
+
+
+
+def agregar_nota(docente_id, periodo="2025-I", nota="17.5"):
+    """Llena el formulario 'Agregar evaluación' de la ficha (como gestor). Devuelve True si la nota se guardó."""
+    datos = {"periodo": periodo, "nota": str(nota)}
+    respuesta = cliente_con_rol("gestor").post(f"/docentes/{docente_id}/evaluaciones", data=datos)
+    assert respuesta.status_code != 404, "la pantalla de evaluaciones no existe"
+    return respuesta.status_code == 302
+
+
+def notas_guardadas(docente_id):
+    return [e["nota"] for e in almacen.leer("evaluaciones") if e["docente_id"] == docente_id]
+
+
+def ficha_en_pantalla(docente_id, rol="gestor", correo="persona@certus.edu.pe"):
+    """Abre la ficha (por defecto como gestor) y devuelve lo que aparece en pantalla."""
+    return cliente_con_rol(rol, correo).get(f"/docentes/{docente_id}/ficha").get_data(as_text=True)
+ 
+ 
+def llenar_legajo(docente_id):
+    """Le pone al docente una nota, una supervisión y una encuesta."""
+    agregar_nota(docente_id, "2025-I", 17.5)
+    agregar_supervision(docente_id)
+    agregar_encuesta(docente_id, "2025-II", 4.6)
+ 
+ 
+def aparece_todo(pantalla, textos):
+    """True si TODOS los textos aparecen en la pantalla."""
+    for texto in textos:
+        if texto not in pantalla:
+            return False
+    return True
+
 
 
 # ===================== REGLA 01: solo entra correo @certus.edu.pe =====================
@@ -126,10 +175,10 @@ def test_regla02_no_registra_sin_carrera():
     guardado = registrar_docente(carrera="")
     assert guardado == False
 
-def test_regla02_telefono_y_fecha_son_opcionales():
+def test_regla02_telefono_y_fecha_ya_no_son_opcionales():
     datos_nuevos()
     guardado = registrar_docente(telefono="", ingreso="")
-    assert guardado == True
+    assert guardado == False
 
 
 # ============ REGLA 03: no hay dos docentes con el mismo correo ============
@@ -203,7 +252,7 @@ def test_regla05_varios_docentes_se_conservan_en_orden():
 
 def test_regla05_un_dato_vacio_se_conserva_vacio():
     datos_nuevos()
-    registrar_docente(telefono="")
+    almacen.agregar("docentes", {"nombre": "Ana Ruiz", "correo": "ana@certus.edu.pe", "carrera": "Sistemas", "telefono": "", "ingreso": ""})
     assert almacen.leer("docentes")[0]["telefono"] == ""
 
 
@@ -351,6 +400,287 @@ def test_regla12_no_registra_el_mismo_correo_en_mayusculas():
     registrar_usuario(correo="ana@certus.edu.pe")
     guardado = registrar_usuario(nombre="Otra Persona", correo="ANA@CERTUS.EDU.PE")
     assert guardado == False
+
+
+# ============ REGLA 13 (SC-01): el teléfono y la fecha de ingreso son obligatorios ============
+def test_regla13_no_registra_sin_telefono_ni_fecha():
+    datos_nuevos()
+    guardado = registrar_docente(telefono="", ingreso="")
+    assert guardado == False
+
+def test_regla13_no_registra_sin_telefono_con_fecha():
+    datos_nuevos()
+    guardado = registrar_docente(telefono="", ingreso="2019-03-01")
+    assert guardado == False
+
+def test_regla13_registra_con_telefono_y_fecha():
+    datos_nuevos()
+    guardado = registrar_docente(telefono="987 654 321", ingreso="2019-03-01")
+    assert guardado == True
+
+# ============ REGLA 14 (paso 8): la nota va de 0 a 20 ============
+def test_regla14_acepta_la_nota_0():
+    datos_nuevos()
+    registrar_docente()                              # ficha número 1
+    guardado = agregar_nota(1, "2025-I", 0)
+    assert guardado == True
+
+def test_regla14_acepta_la_nota_20():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-I", 20)
+    assert guardado == True
+
+def test_regla14_no_acepta_la_nota_21():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-I", 21)
+    assert guardado == False
+
+def test_regla14_no_acepta_una_nota_negativa():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-I", -1)
+    assert guardado == False
+
+
+# ============ REGLA 15 (paso 8): no se repite un periodo por docente ============
+def test_regla15_no_repite_el_periodo_del_mismo_docente():
+    datos_nuevos()
+    registrar_docente()
+    agregar_nota(1, "2025-I", 17.5)
+    guardado = agregar_nota(1, "2025-I", 16)
+    assert guardado == False
+
+def test_regla15_otro_docente_si_puede_usar_ese_periodo():
+    datos_nuevos()
+    registrar_docente(nombre="Ana", correo="ana@certus.edu.pe")          # ficha número 1
+    registrar_docente(nombre="Beto", correo="beto@certus.edu.pe")        # ficha número 2
+    agregar_nota(1, "2025-I", 17.5)
+    guardado = agregar_nota(2, "2025-I", 14)
+    assert guardado == True
+
+
+# ============ REGLA 16 (paso 8): el promedio se calcula bien ============
+def test_regla16_promedio_de_17_5_y_18_es_17_8():
+    datos_nuevos()
+    registrar_docente()
+    agregar_nota(1, "2025-I", 17.5)
+    agregar_nota(1, "2025-II", 18)
+    pantalla = ficha_en_pantalla(1)
+    assert "Promedio: <strong>17.8</strong>" in pantalla
+
+def test_regla16_con_una_sola_nota_el_promedio_es_esa_nota():
+    datos_nuevos()
+    registrar_docente()
+    agregar_nota(1, "2025-I", 15)
+    pantalla = ficha_en_pantalla(1)
+    assert "Promedio: <strong>15.0</strong>" in pantalla
+
+def test_regla16_sin_notas_no_hay_promedio():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert "Promedio: <strong>—</strong>" in pantalla
+
+# ============ REGLA 17 (paso 9): la supervisión se registra completa ============
+def test_regla17_registra_una_supervision_completa():
+    datos_nuevos()
+    registrar_docente()                              # ficha número 1
+    guardado = agregar_supervision(1)
+    assert guardado == True
+ 
+def test_regla17_no_registra_sin_fecha():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_supervision(1, fecha="")
+    assert guardado == False
+ 
+def test_regla17_no_registra_sin_supervisor():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_supervision(1, supervisor="")
+    assert guardado == False
+ 
+def test_regla17_no_registra_sin_comentario():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_supervision(1, comentario="")
+    assert guardado == False
+
+# ============ REGLA 18 (paso 9): el puntaje de la encuesta va de 0 a 5 ============
+def test_regla18_acepta_el_puntaje_0():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "2025-II", 0)
+    assert guardado == True
+ 
+def test_regla18_acepta_el_puntaje_5():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "2025-II", 5)
+    assert guardado == True
+ 
+def test_regla18_no_acepta_el_puntaje_6():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "2025-II", 6)
+    assert guardado == False
+ 
+def test_regla18_no_acepta_un_puntaje_negativo():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "2025-II", -1)
+    assert guardado == False
+
+# ============ REGLA 19 (paso 9): no se repite un periodo en las encuestas de un docente ============
+def test_regla19_no_repite_el_periodo_del_mismo_docente():
+    datos_nuevos()
+    registrar_docente()
+    agregar_encuesta(1, "2025-II", 4.6)
+    guardado = agregar_encuesta(1, "2025-II", 3)
+    assert guardado == False
+ 
+def test_regla19_otro_docente_si_puede_usar_ese_periodo():
+    datos_nuevos()
+    registrar_docente(nombre="Ana", correo="ana@certus.edu.pe")          # ficha número 1
+    registrar_docente(nombre="Beto", correo="beto@certus.edu.pe")        # ficha número 2
+    agregar_encuesta(1, "2025-II", 4.6)
+    guardado = agregar_encuesta(2, "2025-II", 3.9)
+    assert guardado == True
+
+# ============ REGLA 20 (paso 9): el promedio de la encuesta se calcula bien ============
+def test_regla20_promedio_de_4_5_y_4_es_4_3():
+    datos_nuevos()
+    registrar_docente()
+    agregar_encuesta(1, "2025-I", 4.5)
+    agregar_encuesta(1, "2025-II", 4)
+    pantalla = ficha_en_pantalla(1)
+    assert "Promedio: <strong>4.3 / 5</strong>" in pantalla
+ 
+def test_regla20_sin_encuestas_no_hay_promedio():
+    datos_nuevos()
+    registrar_docente()
+    agregar_nota(1, "2025-I", 15)    # para que las notas no den «—»
+    pantalla = ficha_en_pantalla(1)
+    assert "Promedio: <strong>—</strong>" in pantalla
+
+# ============ REGLA 21 (SC-02): el periodo se escribe como AAAA-I o AAAA-II ============
+def test_regla21_acepta_un_periodo_con_formato_valido():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-I", 17.5)
+    assert guardado == True
+ 
+def test_regla21_acepta_el_periodo_en_minusculas():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-ii", 17.5)
+    assert guardado == True
+ 
+def test_regla21_no_acepta_hola_como_periodo_de_la_nota():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "HOLA", 17.5)
+    assert guardado == False
+ 
+def test_regla21_no_acepta_el_periodo_2025_iii_en_la_nota():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_nota(1, "2025-III", 17.5)
+    assert guardado == False
+ 
+def test_regla21_no_acepta_hola_como_periodo_de_la_encuesta():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "HOLA", 4.6)
+    assert guardado == False
+ 
+def test_regla21_no_acepta_el_periodo_2025_iii_en_la_encuesta():
+    datos_nuevos()
+    registrar_docente()
+    guardado = agregar_encuesta(1, "2025-III", 4.6)
+    assert guardado == False
+
+# ============ REGLA 22 (paso 10): la ficha reúne el legajo ============
+def test_regla22_la_ficha_muestra_los_datos_personales():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    esperado = ["Ana Ruiz", "ana@certus.edu.pe", "Sistemas",
+                "987 654 321", "2019-03-01"]
+    assert aparece_todo(pantalla, esperado) == True
+ 
+def test_regla22_la_ficha_muestra_notas_supervision_y_encuesta():
+    datos_nuevos()
+    registrar_docente()
+    llenar_legajo(1)
+    pantalla = ficha_en_pantalla(1)
+    esperado = ["17.5", "Dir. Académica", "4.6 / 5"]
+    assert aparece_todo(pantalla, esperado) == True
+
+# ============ REGLA 23 (paso 10): la ficha tiene el botón de imprimir ============
+def test_regla23_el_gestor_ve_el_boton_de_imprimir():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'onclick="window.print()"' in pantalla
+ 
+def test_regla23_el_docente_ve_el_boton_de_imprimir_en_su_ficha():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1, "docente", "ana@certus.edu.pe")
+    assert 'onclick="window.print()"' in pantalla
+
+# ============ REGLA 24 (paso 10): al imprimir sale solo la ficha ============
+def test_regla24_el_menu_superior_no_se_imprime():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert "bg-primary d-print-none" in pantalla
+ 
+def test_regla24_los_botones_volver_e_imprimir_no_se_imprimen():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'class="row g-2 mb-3 d-print-none"' in pantalla
+ 
+def test_regla24_el_formulario_de_evaluaciones_no_se_imprime():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'evaluaciones" class="d-print-none"' in pantalla
+ 
+def test_regla24_el_formulario_de_supervisiones_no_se_imprime():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'supervisiones" class="d-print-none"' in pantalla
+ 
+def test_regla24_el_formulario_de_encuestas_no_se_imprime():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'encuestas" class="d-print-none"' in pantalla
+ 
+def test_regla24_el_boton_eliminar_docente_no_se_imprime():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert "btn-outline-danger d-print-none" in pantalla
+
+# ============ REGLA 25 (paso 10): ancho del botón de imprimir ============
+def test_regla25_el_docente_ve_imprimir_a_todo_el_ancho():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1, "docente", "ana@certus.edu.pe")
+    assert 'class="col-12 d-grid"' in pantalla
+ 
+def test_regla25_el_gestor_ve_volver_e_imprimir_a_medio_ancho():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert pantalla.count('class="col-12 col-md-6 d-grid"') == 2
 
 
 # ============ Ejecutor simple: no necesita pytest ============

@@ -2,6 +2,7 @@
 from flask import Flask, render_template, request, redirect, session
 
 import unicodedata
+from decimal import Decimal, ROUND_HALF_UP
 
 import almacen
 
@@ -123,6 +124,8 @@ def validar(datos, id_actual=None):
     # Devuelve un TEXTO con el problema, o None si todo está bien.
     if not datos["nombre"] or not datos["correo"] or not datos["carrera"]:
         return "Nombre, correo y carrera son obligatorios."
+    if not datos["telefono"] or not datos["ingreso"]:
+        return "El teléfono y la fecha de ingreso son obligatorios."
     if not correo_valido(datos["correo"]):
         return "El correo debe terminar en @certus.edu.pe."
     for otro in almacen.leer("docentes"):
@@ -131,6 +134,130 @@ def validar(datos, id_actual=None):
     return None
 
 
+def buscar_docente(id):
+    # Devuelve el docente con ese número, o None si no existe.
+    for x in almacen.leer("docentes"):
+        if x["id"] == id:
+            return x
+    return None
+
+def registros_de(nombre, docente_id):
+    # Los registros de ESE docente dentro del archivo "nombre" (evaluaciones, supervisiones o encuestas).
+    encontrados = []
+    for r in almacen.leer(nombre):
+        if r["docente_id"] == docente_id:
+            encontrados.append(r)
+    return encontrados
+ 
+ 
+def evaluaciones_de(docente_id):
+    # Solo las notas de ESE docente (cada nota guarda el número de su docente).
+    return registros_de("evaluaciones", docente_id)
+
+
+def calcular_promedio(registros, campo="nota"):
+    # Promedio con 1 decimal del campo indicado ("nota" o "puntaje"). Sin registros devuelve None (la pantalla muestra «—»).
+    if not registros:
+        return None
+    suma = 0
+    for r in registros:
+        suma += r[campo]
+    promedio = Decimal(str(suma / len(registros)))
+    return float(promedio.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))   # 17.75 -> 17.8
+
+
+def periodo_valido(periodo):
+    # True si el periodo es AAAA-I o AAAA-II. Ej.: "2025-I" sí; "HOLA" y "2025-III" no.
+    partes = periodo.split("-")                 # "2025-I" -> ["2025", "I"]
+    if len(partes) != 2:
+        return False
+    anio, semestre = partes
+    if len(anio) != 4:
+        return False
+    for letra in anio:
+        if letra not in "0123456789":
+            return False
+    return semestre == "I" or semestre == "II"
+
+
+
+def leer_formulario_evaluacion(docente_id):
+    return {
+        "docente_id": docente_id,
+        "periodo": request.form["periodo"].strip().upper(),   # "2025-i" se guarda como "2025-I"
+        "nota": request.form["nota"].strip(),
+    }
+
+def validar_evaluacion(datos):
+    # Devuelve un TEXTO con el problema, o None si todo está bien.
+    if not datos["periodo"] or not datos["nota"]:
+        return "El periodo y la nota son obligatorios."
+    if not periodo_valido(datos["periodo"]):
+        return "El periodo debe ser AAAA-I o AAAA-II (por ejemplo, 2025-I)."
+    try:
+        nota = float(datos["nota"])
+    except ValueError:
+        return "La nota debe ser un número."
+    if not (0 <= nota <= 20):
+        return "La nota debe ser de 0 a 20."
+    for e in evaluaciones_de(datos["docente_id"]):
+        if e["periodo"] == datos["periodo"]:
+            return "Ese periodo ya tiene una nota para este docente."
+    return None
+
+
+
+def leer_formulario_supervision(docente_id):
+    return {
+        "docente_id": docente_id,
+        "fecha": request.form["fecha"].strip(),
+        "supervisor": request.form["supervisor"].strip(),
+        "comentario": request.form["comentario"].strip(),
+    }
+
+def validar_supervision(datos):
+    # Devuelve un TEXTO con el problema, o None si todo está bien.
+    if not datos["fecha"] or not datos["supervisor"] or not datos["comentario"]:
+        return "La fecha, el supervisor y el comentario son obligatorios."
+    return None
+
+def leer_formulario_encuesta(docente_id):
+    return {
+        "docente_id": docente_id,
+        "periodo": request.form["periodo"].strip().upper(),   # "2025-ii" se guarda como "2025-II"
+        "puntaje": request.form["puntaje"].strip(),
+    }
+
+
+def validar_encuesta(datos):
+    # Devuelve un TEXTO con el problema, o None si todo está bien.
+    if not datos["periodo"] or not datos["puntaje"]:
+        return "El periodo y el puntaje son obligatorios."
+    if not periodo_valido(datos["periodo"]):
+        return "El periodo debe ser AAAA-I o AAAA-II (por ejemplo, 2025-I)."
+    try:
+        puntaje = float(datos["puntaje"])
+    except ValueError:
+        return "El puntaje debe ser un número."
+    if not (0 <= puntaje <= 5):
+        return "El puntaje debe ser de 0 a 5."
+    for e in registros_de("encuestas", datos["docente_id"]):
+        if e["periodo"] == datos["periodo"]:
+            return "Ese periodo ya tiene una encuesta para este docente."
+    return None
+
+
+
+
+def mostrar_ficha(docente, error=None, error_supervision=None, error_encuesta=None):
+    # Arma la ficha con TODO lo del docente: notas, supervisiones y encuestas (y los avisos de error).
+    notas = evaluaciones_de(docente["id"])
+    encuestas = registros_de("encuestas", docente["id"])
+    return render_template("ficha.html", docente=docente,
+                           evaluaciones=notas, promedio=calcular_promedio(notas),
+                           supervisiones=registros_de("supervisiones", docente["id"]),
+                           encuestas=encuestas, promedio_encuesta=calcular_promedio(encuestas, "puntaje"),
+                           error=error, error_supervision=error_supervision, error_encuesta=error_encuesta)
 
 
 
@@ -170,6 +297,8 @@ def docentes():
             if coincide(escrito, d["nombre"]) or coincide(escrito, d["carrera"]):
                 encontrados.append(d)
         lista = encontrados
+    for d in lista:                                    # cada tarjeta muestra su promedio
+        d["promedio"] = calcular_promedio(evaluaciones_de(d["id"]))
     return render_template("docentes.html", docentes=lista, buscar=escrito)
 
 
@@ -228,15 +357,66 @@ def ficha(id):
     bloqueo = sin_permiso("administrador", "gestor", "docente")
     if bloqueo:
         return bloqueo
-    docente = None
-    for x in almacen.leer("docentes"):
-        if x["id"] == id:
-            docente = x
+    docente = buscar_docente(id)
     if docente is None:                   # ese número no existe
         return redirect(pantalla_de_inicio())
     if session["rol"] == "docente" and docente["correo"] != session["correo"]:
         return redirect(pantalla_de_inicio())   # un docente solo ve SU ficha
-    return render_template("ficha.html", docente=docente)
+    return mostrar_ficha(docente)
+
+
+
+@app.route("/docentes/<int:id>/evaluaciones", methods=["POST"])
+def agregar_evaluacion(id):
+    bloqueo = sin_permiso("administrador", "gestor")   # el docente solo mira, no pone notas
+    if bloqueo:
+        return bloqueo
+    docente = buscar_docente(id)
+    if docente is None:                   # ese número no existe: volvemos a la lista
+        return redirect("/docentes")
+ 
+    datos = leer_formulario_evaluacion(id)
+    error = validar_evaluacion(datos)
+    if not error:                         # sin error: guardamos y volvemos a la ficha
+        datos["nota"] = float(datos["nota"])
+        almacen.agregar("evaluaciones", datos)
+        return redirect("/docentes/" + str(id) + "/ficha")
+ 
+    return mostrar_ficha(docente, error=error)   # con error: mostramos la ficha con el aviso
+
+@app.route("/docentes/<int:id>/supervisiones", methods=["POST"])
+def agregar_supervision(id):
+    bloqueo = sin_permiso("administrador", "gestor")   # el docente solo mira
+    if bloqueo:
+        return bloqueo
+    docente = buscar_docente(id)
+    if docente is None:                   # ese número no existe: volvemos a la lista
+        return redirect("/docentes")
+ 
+    datos = leer_formulario_supervision(id)
+    error = validar_supervision(datos)
+    if not error:                         # sin error: guardamos y volvemos a la ficha
+        almacen.agregar("supervisiones", datos)
+        return redirect("/docentes/" + str(id) + "/ficha")
+    return mostrar_ficha(docente, error_supervision=error)
+
+@app.route("/docentes/<int:id>/encuestas", methods=["POST"])
+def agregar_encuesta(id):
+    bloqueo = sin_permiso("administrador", "gestor")   # el docente solo mira
+    if bloqueo:
+        return bloqueo
+    docente = buscar_docente(id)
+    if docente is None:                   # ese número no existe: volvemos a la lista
+        return redirect("/docentes")
+ 
+    datos = leer_formulario_encuesta(id)
+    error = validar_encuesta(datos)
+    if not error:                         # sin error: guardamos y volvemos a la ficha
+        datos["puntaje"] = float(datos["puntaje"])
+        almacen.agregar("encuestas", datos)
+        return redirect("/docentes/" + str(id) + "/ficha")
+    return mostrar_ficha(docente, error_encuesta=error)
+
 
 
 @app.route("/usuarios")

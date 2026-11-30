@@ -11,7 +11,7 @@
 <body class="bg-light">
 
   <!-- ===== MENÚ SUPERIOR  ===== -->
-  <nav class="navbar navbar-expand-md navbar-dark bg-primary">
+  <nav class="navbar navbar-expand-md navbar-dark bg-primary d-print-none">
     <div class="container">
       <a class="navbar-brand" href="/docentes">Legajo Docente CERTUS</a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu"
@@ -31,16 +31,22 @@
       <div class="card-body">
 
         <!-- Botones superiores -->
-        <div class="row g-2 mb-3">
-          {% if session.get("rol") != "docente" %}
+        <div class="row g-2 mb-3 d-print-none">
+          {% if session.get("rol") == "docente" %}
+          <div class="col-12 d-grid">
+            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / guardar PDF</button>
+          </div>
+          {% else %}
           <div class="col-12 col-md-6 d-grid">
             <a class="btn btn-outline-primary" href="/docentes">← Volver</a>
           </div>
-          {% endif %}
-          <div class="col-12 {% if session.get(" rol") !="docente" %}col-md-6{% endif %} d-grid">
-            <button type="button" class="btn btn-primary">Imprimir / guardar PDF</button>
+          <div class="col-12 col-md-6 d-grid">
+            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / guardar PDF</button>
           </div>
+          {% endif %}
         </div>
+
+
 
         <!-- Datos del docente (aquí irían los datos reales del docente elegido) -->
         <h5>Ficha del docente</h5>
@@ -52,6 +58,11 @@
 
         <!-- ===== EVALUACIONES POR PERIODO  ===== -->
         <h6>Evaluaciones por periodo</h6>
+
+        {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
+
         <table class="table">
           <thead>
             <tr>
@@ -61,23 +72,25 @@
           </thead>
           <tbody>
 
-            <!-- AQUÍ IRÍA EL FOR: una fila por cada evaluación del docente -->
+            {% for e in evaluaciones %}
             <tr>
-              <td>2025-I</td>
-              <td>17.5</td>
+              <td>{{ e.periodo }}</td>
+              <td>{{ e.nota }}</td>
             </tr>
+            {% else %}
             <tr>
-              <td>2025-II</td>
-              <td>18</td>
+              <td colspan="2" class="text-muted">Aún no hay notas registradas.</td>
             </tr>
-            <!-- AQUÍ TERMINARÍA EL FOR -->
+            {% endfor %}
 
           </tbody>
         </table>
 
-        <p>Promedio: <strong>17.8</strong></p>
+        <p>Promedio: <strong>{% if promedio is not none %}{{ "%.1f"|format(promedio) }}{% else %}—{% endif %}</strong>
+        </p>
 
-        <form>
+        {% if session.get("rol") != "docente" %}
+        <form method="post" action="/docentes/{{ docente.id }}/evaluaciones" class="d-print-none">
           <div class="row g-2">
             <div class="col-12 col-md-4">
               <label for="eval-periodo" class="form-label">Periodo</label>
@@ -92,18 +105,26 @@
             </div>
           </div>
         </form>
+        {% endif %}
 
         <hr>
 
         <!-- ===== FEEDBACK DE SUPERVISIONES  ===== -->
         <h6>Feedback de supervisiones</h6>
 
-        <!-- AQUÍ IRÍA EL FOR: un bloque por cada supervisión del docente -->
-        <p class="mb-0"><strong>2025-05-12</strong> · <span class="text-muted">Dir. Académica</span></p>
-        <p>Buen manejo del aula; reforzar uso de casos.</p>
-        <!-- AQUÍ TERMINARÍA EL FOR -->
+        {% if error_supervision %}
+        <div class="alert alert-danger" role="alert">{{ error_supervision }}</div>
+        {% endif %}
 
-        <form>
+        {% for s in supervisiones %}
+        <p class="mb-0"><strong>{{ s.fecha }}</strong> · <span class="text-muted">{{ s.supervisor }}</span></p>
+        <p>{{ s.comentario }}</p>
+        {% else %}
+        <p class="text-muted">Aún no hay supervisiones registradas.</p>
+        {% endfor %}
+
+        {% if session.get("rol") != "docente" %}
+        <form method="post" action="/docentes/{{ docente.id }}/supervisiones" class="d-print-none">
           <div class="row g-2">
             <div class="col-12 col-md-3">
               <label for="sup-fecha" class="form-label">Fecha</label>
@@ -124,11 +145,18 @@
             </div>
           </div>
         </form>
+        {% endif %}
 
         <hr>
 
+
         <!-- ===== ENCUESTA ESTUDIANTIL ===== -->
         <h6>Encuesta estudiantil</h6>
+
+        {% if error_encuesta %}
+        <div class="alert alert-danger" role="alert">{{ error_encuesta }}</div>
+        {% endif %}
+
         <table class="table">
           <thead>
             <tr>
@@ -138,19 +166,25 @@
           </thead>
           <tbody>
 
-            <!-- AQUÍ IRÍA EL FOR: una fila por cada encuesta del docente -->
+            {% for e in encuestas %}
             <tr>
-              <td>2025-II</td>
-              <td>4.6</td>
+              <td>{{ e.periodo }}</td>
+              <td>{{ e.puntaje }}</td>
             </tr>
-            <!-- AQUÍ TERMINARÍA EL FOR -->
+            {% else %}
+            <tr>
+              <td colspan="2" class="text-muted">Aún no hay encuestas registradas.</td>
+            </tr>
+            {% endfor %}
 
           </tbody>
         </table>
 
-        <p>Promedio: <strong>4.6 / 5</strong></p>
+        <p>Promedio: <strong>{% if promedio_encuesta is not none %}{{ "%.1f"|format(promedio_encuesta) }} / 5{% else
+            %}—{% endif %}</strong></p>
 
-        <form>
+        {% if session.get("rol") != "docente" %}
+        <form method="post" action="/docentes/{{ docente.id }}/encuestas" class="d-print-none">
           <div class="row g-2">
             <div class="col-12 col-md-4">
               <label for="enc-periodo" class="form-label">Periodo</label>
@@ -165,11 +199,13 @@
             </div>
           </div>
         </form>
+        {% endif %}
 
         <hr>
 
+
         <!-- Eliminar docente : con el backend pediría confirmación -->
-        <button type="button" class="btn btn-outline-danger">Eliminar docente</button>
+        <button type="button" class="btn btn-outline-danger d-print-none">Eliminar docente</button>
 
       </div>
     </div>
