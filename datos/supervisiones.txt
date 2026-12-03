@@ -1,2 +1,4 @@
 {"docente_id": 1, "fecha": "2025-05-12", "supervisor": "Dir. Academico", "comentario": "Buen manejo del aula ;reforzar uso de casos", "id": 1}
 {"docente_id": 1, "fecha": "2026-11-29", "supervisor": "Dir. Academico", "comentario": "Llego tarde a la clase virtual", "id": 2}
+{"docente_id": 4, "fecha": "2026-12-15", "supervisor": "Dir. Academico", "comentario": "Llego tarde a la clase virtual", "id": 3}
+{"docente_id": 5, "fecha": "2026-12-17", "supervisor": "Dir. Academico", "comentario": "Buen manejo del aula ;reforzar uso de casos", "id": 4}

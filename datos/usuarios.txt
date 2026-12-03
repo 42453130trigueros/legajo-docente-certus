@@ -2,3 +2,6 @@
 {"nombre": "Leonardo Trigueros", "correo": "ltrigueros@certus.edu.pe", "rol": "gestor", "id": 2}
 {"nombre": "Ronal Aguilar", "correo": "raguilar@certus.edu.pe", "rol": "docente", "id": 3}
 {"nombre": "Aaron Valdez", "correo": "avaldez@certus.edu.pe", "rol": "docente", "id": 4}
+{"nombre": "Luis Ramos Peña", "correo": "lramos@certus.edu.pe", "rol": "docente", "id": 5}
+{"nombre": "Jorge Salas Díaz", "correo": "jsalas@certus.edu.pe", "rol": "docente", "id": 6}
+{"nombre": "María Torres Quispe", "correo": "mtorres@certus.edu.pe", "rol": "docente", "id": 7}

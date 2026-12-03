@@ -47,37 +47,36 @@
       <div class="card-body">
         <h5 class="card-title mb-3">Reporte consolidado</h5>
 
-        <!--
-          Filtros  con el backend, al elegir carrera y periodo la tabla y los
-          indicadores se recalcularían solo con los docentes que cumplan el filtro
-          (ejemplo en Figma: Sistemas + 2025-II = 2 docentes).
-        -->
-        <div class="row g-3 mb-3">
-          <div class="col-12 col-md-6">
-            <label for="carrera" class="form-label">Carrera</label>
-            <select class="form-select" id="carrera" name="carrera">
-              <option selected>Todas</option>
-              <option>Administración</option>
-              <option>Contabilidad</option>
-              <option>Sistemas</option>
-            </select>
+        <!-- Filtros: al elegir una opción, la página se recarga con la carrera y el periodo elegidos -->
+        <form method="get">
+          <div class="row g-3 mb-3">
+            <div class="col-12 col-md-6">
+              <label for="carrera" class="form-label">Carrera</label>
+              <select class="form-select" id="carrera" name="carrera" onchange="this.form.submit()">
+                <option{% if carrera == "Todas" %} selected{% endif %}>Todas</option>
+                {% for c in carreras %}
+                <option{% if carrera == c %} selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12 col-md-6">
+              <label for="periodo" class="form-label">Periodo</label>
+              <select class="form-select" id="periodo" name="periodo" onchange="this.form.submit()">
+                <option{% if periodo == "Todos" %} selected{% endif %}>Todos</option>
+                {% for p in periodos %}
+                <option{% if periodo == p %} selected{% endif %}>{{ p }}</option>
+                {% endfor %}
+              </select>
+            </div>
           </div>
-          <div class="col-12 col-md-6">
-            <label for="periodo" class="form-label">Periodo</label>
-            <select class="form-select" id="periodo" name="periodo">
-              <option selected>Todos</option>
-              <option>2025-I</option>
-              <option>2025-II</option>
-            </select>
-          </div>
-        </div>
+        </form>
 
-        <!-- Indicadores (estos valores se calcularían con los datos reales) -->
+        <!-- Indicadores: se calculan con los docentes que salen en la tabla -->
         <div class="row g-3 mb-3">
           <div class="col-6 col-md-3">
             <div class="card bg-light">
               <div class="card-body">
-                <p class="fs-3 fw-bold text-primary mb-0">2</p>
+                <p class="fs-3 fw-bold text-primary mb-0">{{ indicadores.docentes }}</p>
                 <p class="mb-0">Docentes</p>
               </div>
             </div>
@@ -85,7 +84,7 @@
           <div class="col-6 col-md-3">
             <div class="card bg-light">
               <div class="card-body">
-                <p class="fs-3 fw-bold text-primary mb-0">16.3</p>
+                <p class="fs-3 fw-bold text-primary mb-0">{% if indicadores.nota is not none %}{{ "%.1f"|format(indicadores.nota) }}{% else %}—{% endif %}</p>
                 <p class="mb-0">Nota promedio</p>
               </div>
             </div>
@@ -93,7 +92,7 @@
           <div class="col-6 col-md-3">
             <div class="card bg-light">
               <div class="card-body">
-                <p class="fs-3 fw-bold text-primary mb-0">4.3</p>
+                <p class="fs-3 fw-bold text-primary mb-0">{% if indicadores.encuesta is not none %}{{ "%.1f"|format(indicadores.encuesta) }}{% else %}—{% endif %}</p>
                 <p class="mb-0">Encuesta (de 5)</p>
               </div>
             </div>
@@ -101,7 +100,7 @@
           <div class="col-6 col-md-3">
             <div class="card bg-light">
               <div class="card-body">
-                <p class="fs-3 fw-bold text-primary mb-0">2</p>
+                <p class="fs-3 fw-bold text-primary mb-0">{{ indicadores.supervisiones }}</p>
                 <p class="mb-0">Supervisiones</p>
               </div>
             </div>
@@ -117,33 +116,30 @@
                 <th>Carrera</th>
                 <th>Prom. eval.</th>
                 <th>Encuesta</th>
-                <th>Supervisiones</th>
+                <th>Supervisiones (total)</th>
               </tr>
             </thead>
             <tbody>
-
-              <!-- AQUÍ IRÍA EL FOR: una fila por cada docente que cumpla el filtro -->
+              {% for f in filas %}
               <tr>
-                <td>María Torres Quispe</td>
-                <td>Administración</td>
-                <td>17.8</td>
-                <td>4.6</td>
-                <td>1</td>
+                <td>{{ f.nombre }}</td>
+                <td>{{ f.carrera }}</td>
+                <td>{% if f.promedio is not none %}{{ "%.1f"|format(f.promedio) }}{% else %}—{% endif %}</td>
+                <td>{% if f.encuesta is not none %}{{ "%.1f"|format(f.encuesta) }}{% else %}—{% endif %}</td>
+                <td>{{ f.supervisiones }}</td>
               </tr>
+              {% else %}
               <tr>
-                <td>Luis Ramos Peña</td>
-                <td>Sistemas</td>
-                <td>15.8</td>
-                <td>4.1</td>
-                <td>1</td>
+                <td colspan="5" class="text-muted">Ningún docente cumple los filtros elegidos.</td>
               </tr>
-              <!-- AQUÍ TERMINARÍA EL FOR -->
-
+              {% endfor %}
             </tbody>
           </table>
         </div>
 
-        <button type="button" class="btn btn-primary">Imprimir / guardar PDF</button>
+        <p class="text-muted small">Las supervisiones se cuentan completas porque no tienen periodo.</p>
+
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / guardar PDF</button>
 
       </div>
     </div>

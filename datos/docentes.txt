@@ -1,3 +1,5 @@
 {"nombre": "Ronal Aguilar", "correo": "raguilar@certus.edu.pe", "carrera": "Administración", "telefono": "123456789", "ingreso": "2026-11-19", "id": 1}
 {"nombre": "Aaron Valdez", "correo": "avaldez@certus.edu.pe", "carrera": "Contabilidad", "telefono": "66666666", "ingreso": "2026-11-21", "id": 2}
 {"nombre": "Rosa Medina Vega", "correo": "rmedina@certus.edu.pe", "carrera": "Contabilidad", "telefono": "987654321", "ingreso": "2026-11-29", "id": 3}
+{"nombre": "Luis Ramos Peña", "correo": "lramos@certus.edu.pe", "carrera": "Sistemas", "telefono": "666991125", "ingreso": "2026-12-02", "id": 4}
+{"nombre": "Jorge Salas Díaz", "correo": "jsalas@certus.edu.pe", "carrera": "Sistemas", "telefono": "98615447844", "ingreso": "2026-12-02", "id": 5}

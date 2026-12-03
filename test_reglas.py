@@ -1,5 +1,6 @@
 # Pruebas unitarias de las reglas del negocio - Legajo Docente CERTUS (Grupo 5)
 # Cada prueba tiene 3 pasos: Preparar, Ejecutar, Verificar.
+import re
 import tempfile
 import almacen
 import app as legajo
@@ -125,6 +126,56 @@ def aparece_todo(pantalla, textos):
             return False
     return True
 
+
+
+def preparar_reporte():
+    """Deja 3 docentes de ejemplo con notas, encuestas y supervisiones para probar el reporte."""
+    datos_nuevos()
+    registrar_docente("Ana Ruiz", "ana@certus.edu.pe", "Sistemas")
+    registrar_docente("Beto Paz", "beto@certus.edu.pe", "Sistemas")
+    registrar_docente("Carla Soto", "carla@certus.edu.pe", "Contabilidad")
+    agregar_nota(1, "2025-I", 16.0)
+    agregar_nota(1, "2025-II", 18.0)
+    agregar_nota(2, "2025-II", 14.0)
+    agregar_nota(3, "2025-I", 15.0)
+    agregar_encuesta(1, "2025-II", 4.5)
+    agregar_encuesta(2, "2025-II", 3.5)
+    agregar_supervision(1, "2025-05-12")
+    agregar_supervision(1, "2026-03-10")
+    agregar_supervision(2, "2025-11-03")
+
+
+def reporte_en_pantalla(carrera="Todas", periodo="Todos"):
+    """Abre el reporte (como gestor) con esos filtros y devuelve lo que aparece en pantalla."""
+    filtros = {"carrera": carrera, "periodo": periodo}
+    return cliente_con_rol("gestor").get("/reportes", query_string=filtros).get_data(as_text=True)
+
+
+def indicadores(pantalla):
+    """Los 4 números de arriba, en orden: docentes, nota promedio, encuesta, supervisiones."""
+    return re.findall(r'text-primary mb-0">(.*?)</p>', pantalla)
+
+
+def filas_de_la_tabla(pantalla):
+    """Cada fila de la tabla como una lista de textos (la fila de títulos no cuenta)."""
+    filas = []
+    for fila in re.findall(r"<tr>(.*?)</tr>", pantalla, re.S):
+        celdas = [c.strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", fila, re.S)]
+        if celdas:
+            filas.append(celdas)
+    return filas
+
+
+def nombres_en_tabla(pantalla):
+    return [fila[0] for fila in filas_de_la_tabla(pantalla)]
+
+
+def fila_de(pantalla, nombre):
+    """La fila de ese docente (lista de textos), o None si no sale en la tabla."""
+    for fila in filas_de_la_tabla(pantalla):
+        if fila[0] == nombre:
+            return fila
+    return None
 
 
 # ===================== REGLA 01: solo entra correo @certus.edu.pe =====================
@@ -681,6 +732,209 @@ def test_regla25_el_gestor_ve_volver_e_imprimir_a_medio_ancho():
     registrar_docente()
     pantalla = ficha_en_pantalla(1)
     assert pantalla.count('class="col-12 col-md-6 d-grid"') == 2
+
+
+# ============ REGLA 26 (paso 11): el reporte muestra a todos los docentes ============
+def test_regla26_sin_filtros_salen_todos_los_docentes():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    esperado = ["Ana Ruiz", "Beto Paz", "Carla Soto"]
+    assert nombres_en_tabla(pantalla) == esperado
+
+def test_regla26_sin_docentes_el_reporte_sale_en_cero():
+    datos_nuevos()
+    pantalla = reporte_en_pantalla()
+    assert indicadores(pantalla) == ["0", "—", "—", "0"]
+
+# ============ REGLA 27 (paso 11): el filtro por carrera ============
+def test_regla27_sistemas_no_muestra_a_contabilidad():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla(carrera="Sistemas")
+    assert nombres_en_tabla(pantalla) == ["Ana Ruiz", "Beto Paz"]
+
+def test_regla27_los_indicadores_se_recalculan_con_la_carrera():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla(carrera="Sistemas")
+    assert indicadores(pantalla) == ["2", "15.5", "4.0", "3"]
+
+# ============ REGLA 28 (paso 11): el filtro por periodo ============
+def test_regla28_el_periodo_usa_solo_las_notas_de_ese_periodo():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla(periodo="2025-II")
+    fila = fila_de(pantalla, "Ana Ruiz")
+    assert fila == ["Ana Ruiz", "Sistemas", "18.0", "4.5", "2"]
+
+def test_regla28_no_sale_quien_no_tiene_datos_en_ese_periodo():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla(periodo="2025-II")
+    assert nombres_en_tabla(pantalla) == ["Ana Ruiz", "Beto Paz"]
+
+# ============ REGLA 29 (paso 11): los indicadores se calculan bien ============
+def test_regla29_la_nota_promedio_sale_de_los_promedios():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    assert indicadores(pantalla)[1] == "15.3"
+
+def test_regla29_la_encuesta_solo_cuenta_a_quien_la_tiene():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    assert indicadores(pantalla)[2] == "4.0"
+    assert fila_de(pantalla, "Carla Soto")[3] == "—"
+
+# ============ REGLA 30 (paso 11): las supervisiones no tienen periodo ============
+def test_regla30_el_periodo_no_filtra_las_supervisiones():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla(periodo="2025-II")
+    assert fila_de(pantalla, "Ana Ruiz")[4] == "2"
+    assert indicadores(pantalla)[3] == "3"
+
+def test_regla30_la_pantalla_avisa_que_se_cuentan_completas():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    aviso = "se cuentan completas porque no tienen periodo"
+    assert aparece_todo(pantalla, ["Supervisiones (total)", aviso])
+
+# ============ REGLA 31 (paso 11): carrera y periodo juntos ============
+def test_regla31_sistemas_y_2025_ii_dan_dos_docentes():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla("Sistemas", "2025-II")
+    assert indicadores(pantalla) == ["2", "16.0", "4.0", "3"]
+
+def test_regla31_una_combinacion_sin_docentes_sale_en_cero():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla("Contabilidad", "2025-II")
+    assert indicadores(pantalla) == ["0", "—", "—", "0"]
+
+# ============ REGLA 32 (paso 11): la lista de periodos sale de los datos ============
+def test_regla32_la_lista_de_periodos_sale_de_los_datos():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    assert "<option>2025-II</option>" in pantalla
+    assert "<option>2026-I</option>" not in pantalla
+
+def test_regla32_sale_un_periodo_que_solo_tiene_encuesta():
+    preparar_reporte()
+    agregar_encuesta(3, "2026-I", 4.0)
+    pantalla = reporte_en_pantalla()
+    assert "<option>2026-I</option>" in pantalla
+
+# ============ REGLA 33 (paso 11): el reporte se adapta al celular ============
+def test_regla33_la_tabla_se_desliza_en_el_celular():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    assert 'class="table-responsive"' in pantalla
+
+def test_regla33_los_indicadores_van_en_dos_columnas_en_celular():
+    preparar_reporte()
+    pantalla = reporte_en_pantalla()
+    assert pantalla.count('class="col-6 col-md-3"') == 4
+
+
+# ============ funciones del paso 11B ============
+def eliminar_docente(docente_id, rol="gestor"):
+    """Pulsa 'Eliminar docente'. Devuelve True si el sistema vuelve a la lista."""
+    respuesta = cliente_con_rol(rol).post(f"/docentes/{docente_id}/eliminar")
+    assert respuesta.status_code != 404, "la pantalla de eliminar no existe"
+    return respuesta.status_code == 302 and respuesta.headers["Location"].endswith("/docentes")
+
+
+def cuantos_registros(docente_id):
+    """Cuántas notas, supervisiones y encuestas tiene guardadas ese docente."""
+    return [len(legajo.registros_de(n, docente_id)) for n in ["evaluaciones", "supervisiones", "encuestas"]]
+
+
+def enviar_como_docente(parte, datos):
+    """Un docente intenta guardar algo en su propia ficha (número 1)."""
+    cliente_con_rol("docente", "ana@certus.edu.pe").post(f"/docentes/1/{parte}", data=datos)
+
+
+# ============ REGLA 34 (paso 11B): quién puede eliminar un docente ============
+def test_regla34_el_gestor_elimina_un_docente():
+    datos_nuevos()
+    registrar_docente()
+    eliminar_docente(1, "gestor")
+    assert ids_guardados() == []
+
+def test_regla34_el_administrador_elimina_un_docente():
+    datos_nuevos()
+    registrar_docente()
+    eliminar_docente(1, "administrador")
+    assert ids_guardados() == []
+
+def test_regla34_el_docente_no_puede_eliminar():
+    datos_nuevos()
+    registrar_docente()
+    eliminar_docente(1, "docente")
+    assert ids_guardados() == [1]
+
+# ============ REGLA 35 (paso 11B): al eliminar se borra su legajo ============
+def test_regla35_se_borran_sus_notas_supervisiones_y_encuestas():
+    datos_nuevos()
+    registrar_docente()
+    llenar_legajo(1)
+    eliminar_docente(1)
+    assert cuantos_registros(1) == [0, 0, 0]
+
+def test_regla35_no_se_toca_el_legajo_de_otro_docente():
+    datos_nuevos()
+    registrar_docente(nombre="Ana", correo="ana@certus.edu.pe")
+    registrar_docente(nombre="Beto", correo="beto@certus.edu.pe")
+    llenar_legajo(2)
+    eliminar_docente(1)
+    assert cuantos_registros(2) == [1, 1, 1]
+
+# ============ REGLA 36 (paso 11B): lo que se conserva ============
+def test_regla36_el_usuario_del_docente_no_se_borra():
+    datos_nuevos()
+    usuario_registrado("ana@certus.edu.pe", "docente")
+    registrar_docente()
+    eliminar_docente(1)
+    assert legajo.buscar_usuario("ana@certus.edu.pe") is not None
+
+def test_regla36_el_numero_eliminado_no_se_reusa():
+    datos_nuevos()
+    registrar_docente()
+    eliminar_docente(1)
+    registrar_docente()
+    assert ids_guardados() == [2]
+
+def test_regla36_eliminar_uno_que_no_existe_no_borra_nada():
+    datos_nuevos()
+    registrar_docente()
+    vuelve = eliminar_docente(99)
+    assert vuelve == True and ids_guardados() == [1]
+
+# ============ REGLA 37 (paso 11B): el botón pide confirmación ============
+def test_regla37_el_boton_pide_confirmacion():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1)
+    assert 'onsubmit="return confirm(' in pantalla
+
+def test_regla37_el_docente_no_ve_el_boton_eliminar():
+    datos_nuevos()
+    registrar_docente()
+    pantalla = ficha_en_pantalla(1, "docente", "ana@certus.edu.pe")
+    assert "/docentes/1/eliminar" not in pantalla
+
+# ============ REGLA 38 (paso 11B): el docente solo mira ============
+def test_regla38_el_docente_no_guarda_notas():
+    datos_nuevos()
+    registrar_docente()
+    enviar_como_docente("evaluaciones", {"periodo": "2025-I", "nota": "20"})
+    assert almacen.leer("evaluaciones") == []
+
+def test_regla38_el_docente_no_guarda_supervisiones():
+    datos_nuevos()
+    registrar_docente()
+    enviar_como_docente("supervisiones", {"fecha": "2025-05-12", "supervisor": "Yo", "comentario": "Bien"})
+    assert almacen.leer("supervisiones") == []
+
+def test_regla38_el_docente_no_guarda_encuestas():
+    datos_nuevos()
+    registrar_docente()
+    enviar_como_docente("encuestas", {"periodo": "2025-II", "puntaje": "5"})
+    assert almacen.leer("encuestas") == []
 
 
 # ============ Ejecutor simple: no necesita pytest ============

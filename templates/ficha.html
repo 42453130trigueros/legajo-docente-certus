@@ -204,8 +204,13 @@
         <hr>
 
 
-        <!-- Eliminar docente : con el backend pediría confirmación -->
-        <button type="button" class="btn btn-outline-danger d-print-none">Eliminar docente</button>
+        <!-- Eliminar docente: pide confirmación (el docente no lo ve) -->
+        {% if session.get("rol") != "docente" %}
+        <form method="post" action="/docentes/{{ docente.id }}/eliminar" class="d-print-none"
+          onsubmit="return confirm('¿Eliminar este docente y todo su legajo?')">
+          <button type="submit" class="btn btn-outline-danger d-print-none">Eliminar docente</button>
+        </form>
+        {% endif %}
 
       </div>
     </div>

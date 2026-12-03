@@ -12,6 +12,8 @@ app.secret_key = "legajo-certus-grupo5"
 
 # Los tres roles del sistema y el administrador con el que empieza todo.
 ROLES = ["administrador", "gestor", "docente"]
+# Las carreras del sistema (el filtro del reporte las usa).
+CARRERAS = ["Administración", "Contabilidad", "Sistemas"]
 ADMIN_INICIAL = "admin@certus.edu.pe"
 
 
@@ -261,6 +263,48 @@ def mostrar_ficha(docente, error=None, error_supervision=None, error_encuesta=No
 
 
 
+def lista_de_periodos():
+    # Los periodos que existen en las notas y en las encuestas, sin repetir y en orden.
+    periodos = []
+    for r in almacen.leer("evaluaciones") + almacen.leer("encuestas"):
+        if r["periodo"] not in periodos:
+            periodos.append(r["periodo"])
+    return sorted(periodos)
+
+
+def armar_reporte(carrera, periodo):
+    # Devuelve (filas, indicadores): una fila por docente y los 4 números de arriba.
+    filas = []
+    for d in almacen.leer("docentes"):
+        if carrera != "Todas" and d["carrera"] != carrera:
+            continue                                   # no es de esa carrera: se salta
+        notas = evaluaciones_de(d["id"])
+        encuestas = registros_de("encuestas", d["id"])
+        if periodo != "Todos":                         # con periodo: solo notas y encuestas de ese periodo
+            notas = [n for n in notas if n["periodo"] == periodo]
+            encuestas = [e for e in encuestas if e["periodo"] == periodo]
+            if not notas and not encuestas:
+                continue                               # sin nada en ese periodo: no sale
+        filas.append({
+            "nombre": d["nombre"],
+            "carrera": d["carrera"],
+            "promedio": calcular_promedio(notas),
+            "encuesta": calcular_promedio(encuestas, "puntaje"),
+            "supervisiones": len(registros_de("supervisiones", d["id"])),   # siempre todas
+        })
+
+    # Promedio de los promedios: solo cuentan las filas que tienen dato.
+    promedios = [{"nota": f["promedio"]} for f in filas if f["promedio"] is not None]
+    puntajes = [{"puntaje": f["encuesta"]} for f in filas if f["encuesta"] is not None]
+    indicadores = {
+        "docentes": len(filas),
+        "nota": calcular_promedio(promedios),
+        "encuesta": calcular_promedio(puntajes, "puntaje"),
+        "supervisiones": sum(f["supervisiones"] for f in filas),
+    }
+    return filas, indicadores
+
+
 # Cuando el navegador pide "/" o "/login", mostramos la pantalla de ingreso.
 @app.route("/")
 @app.route("/login", methods=["GET", "POST"])
@@ -366,6 +410,22 @@ def ficha(id):
 
 
 
+@app.route("/docentes/<int:id>/eliminar", methods=["POST"])
+def eliminar_docente(id):
+    bloqueo = sin_permiso("administrador", "gestor")   # el docente no puede eliminar
+    if bloqueo:
+        return bloqueo
+    if buscar_docente(id) is None:        # ese número no existe: volvemos a la lista
+        return redirect("/docentes")
+
+    for nombre in ["evaluaciones", "supervisiones", "encuestas"]:   # su legajo
+        quedan = [r for r in almacen.leer(nombre) if r["docente_id"] != id]
+        almacen.guardar_todo(nombre, quedan)
+    quedan = [d for d in almacen.leer("docentes") if d["id"] != id]
+    almacen.guardar_todo("docentes", quedan)
+    return redirect("/docentes")
+
+
 @app.route("/docentes/<int:id>/evaluaciones", methods=["POST"])
 def agregar_evaluacion(id):
     bloqueo = sin_permiso("administrador", "gestor")   # el docente solo mira, no pone notas
@@ -452,7 +512,12 @@ def reportes():
     if bloqueo:
         return bloqueo
 
-    return render_template("reportes.html")
+    carrera = request.args.get("carrera", "Todas")     # lo que se eligió en los filtros
+    periodo = request.args.get("periodo", "Todos")
+    filas, indicadores = armar_reporte(carrera, periodo)
+    return render_template("reportes.html", filas=filas, indicadores=indicadores,
+                           carrera=carrera, periodo=periodo,
+                           carreras=CARRERAS, periodos=lista_de_periodos())
 
 
 # Esto enciende el sistema cuando escribimos: python app.py

@@ -2,3 +2,5 @@
 {"docente_id": 2, "periodo": "2026-I", "puntaje": 4.0, "id": 2}
 {"docente_id": 1, "periodo": "2025-I", "puntaje": 4.0, "id": 3}
 {"docente_id": 1, "periodo": "2025-II", "puntaje": 4.6, "id": 4}
+{"docente_id": 4, "periodo": "2025-II", "puntaje": 4.1, "id": 5}
+{"docente_id": 5, "periodo": "2025-II", "puntaje": 3.7, "id": 6}
